@@ -100,3 +100,8 @@ sub(j + "Prefs.kt", 'sp.getBoolean("accept_any", true)', 'sp.getBoolean("accept_
 m = pathlib.Path(j + "MainActivity.kt"); s = m.read_text()
 a = s.index("        binding.statusHint.text = buildString {"); b = s.index("        binding.btnListener.text = if (listenerOn)")
 m.write_text(s[:a] + '        binding.statusHint.text = "Версия 2. Журнал:\\n" + EventLog.read(this)\n' + s[b:])
+
+# v3: переписанная служба моста
+import shutil, os
+shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "overlay", "BridgePlaybackService.kt"), k)
+sub(j + "MainActivity.kt", "Версия 2.", "Версия 3.")

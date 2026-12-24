@@ -20,6 +20,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.service.media.MediaBrowserService
 import android.support.v4.media.session.MediaSessionCompat
 import androidx.core.app.NotificationCompat
@@ -41,13 +42,20 @@ class BridgePlaybackService : MediaBrowserService() {
     private val covers = HashMap<String, String>()
     private var waiting = false
     private var dead = false
+    private var hidden = false
     private var current: Notification? = null
 
     private val update = Runnable { evaluate() }
     private val poll = object : Runnable {
         override fun run() {
+            Osiris.heal(this@BridgePlaybackService)
             evaluate()
-            handler.postDelayed(this, if (source != null) 3000L else 10000L)
+            val delay = when {
+                source == null -> 10000L
+                getSystemService(PowerManager::class.java).isInteractive -> 1000L
+                else -> 5000L
+            }
+            handler.postDelayed(this, delay)
         }
     }
     private val release = Runnable {
@@ -110,6 +118,14 @@ class BridgePlaybackService : MediaBrowserService() {
 
     private fun evaluate() {
         if (dead) return
+        try {
+            check()
+        } catch (e: RuntimeException) {
+            Osiris.error(this, "мост", e)
+        }
+    }
+
+    private fun check() {
         if (!prefs.enabled && source != null) {
             handler.removeCallbacks(release)
             playSilence(false)
@@ -194,6 +210,20 @@ class BridgePlaybackService : MediaBrowserService() {
         val key = listOf(title, artist, art != null, artUrl, state, ps?.position, ps?.lastPositionUpdateTime,
             md?.getLong(MediaMetadata.METADATA_KEY_DURATION)).joinToString("|")
         playSilence(state == PlaybackState.STATE_PLAYING)
+        if (Osiris.isOnScreen(this, src.packageName)) {
+            if (!hidden) {
+                hidden = true
+                session.isActive = false
+                foreground(idle("Плеер открыт, островок свёрнут"))
+                EventLog.add(this, "островок свёрнут: плеер на экране")
+            }
+            return
+        }
+        if (hidden) {
+            hidden = false
+            shown = ""
+            EventLog.add(this, "островок возвращён")
+        }
         if (key == shown) return
         if (!shown.contains("|$state|")) EventLog.add(this, "состояние плеера: $state")
         shown = key
@@ -270,7 +300,12 @@ class BridgePlaybackService : MediaBrowserService() {
             silence = null
             return
         }
-        if (silence != null) return
+        silence?.let {
+            if (it.playState == AudioTrack.PLAYSTATE_PLAYING) return
+            it.release()
+            silence = null
+            Osiris.count(this, "repairs")
+        }
         try {
             val frames = 8000
             val track = AudioTrack.Builder()

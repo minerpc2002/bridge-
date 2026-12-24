@@ -150,3 +150,20 @@ sub(j + "MainActivity.kt", "        super.onCreate(savedInstanceState)\n", '''  
         }
 ''')
 sub(j + "MainActivity.kt", "Версия 7.", "Версия 8.")
+
+# v9: Osiris и скрытие островка, пока плеер открыт
+shutil.copy(os.path.join(here, "overlay", "Osiris.kt"), j + "Osiris.kt")
+sub("app/src/main/AndroidManifest.xml", '    <uses-permission android:name="android.permission.INTERNET" />', '    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />')
+sub(j + "OriginBridgeApp.kt", '            EventLog.add(this, "СБОЙ: "', '            Osiris.count(this, "crashes")\n            EventLog.add(this, "СБОЙ: "')
+sub(j + "SessionListenerService.kt", "        super.onListenerConnected()\n", "        super.onListenerConnected()\n        Osiris.listenerConnected = true\n")
+sub(j + "SessionListenerService.kt", "        super.onListenerDisconnected()\n", "        super.onListenerDisconnected()\n        Osiris.listenerConnected = false\n")
+sub(j + "MainActivity.kt", "        binding.btnSources.setOnClickListener", '''        binding.btnUsage.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        }
+        binding.btnCheck.setOnClickListener {
+            Osiris.heal(this)
+            BridgePlaybackService.refresh(this)
+            refreshStatus()
+        }
+        binding.btnSources.setOnClickListener''')
+sub(j + "MainActivity.kt", '        binding.statusHint.text = "Версия 8.', '        binding.osirisReport.text = Osiris.report(this)\n        binding.statusHint.text = "Версия 9.')

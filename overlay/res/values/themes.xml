@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.OriginBridge" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#8B7CFF</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#2A2D45</item>
+        <item name="colorOnSecondaryContainer">#E8E8FF</item>
+        <item name="colorSurface">#0E0F1A</item>
+        <item name="colorOnSurface">#F2F2FA</item>
+        <item name="colorOnSurfaceVariant">#A9ABC3</item>
+        <item name="colorOutline">#4A4D6B</item>
+        <item name="android:colorBackground">#0E0F1A</item>
+        <item name="android:windowBackground">@drawable/bg_screen</item>
+        <item name="android:statusBarColor">#141530</item>
+        <item name="android:navigationBarColor">#0E0F1A</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Glass" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">14dp</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">18dp</item>
+        <item name="android:background">@drawable/bg_glass</item>
+    </style>
+
+    <style name="Label" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">#8B7CFF</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.12</item>
+        <item name="android:layout_marginBottom">10dp</item>
+    </style>
+
+    <style name="Action" parent="Widget.Material3.Button.TonalButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">60dp</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="cornerRadius">18dp</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+</resources>

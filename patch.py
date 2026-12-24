@@ -109,3 +109,7 @@ sub(j + "MainActivity.kt", "Версия 3.", "Версия 4 (Spotify).")
 sub(j + "MainActivity.kt", "Версия 4 (Spotify).", "Версия 5.")
 sub("app/src/main/AndroidManifest.xml", '    <uses-permission android:name="android.permission.WAKE_LOCK" />', '    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.INTERNET" />')
 sub(j + "MainActivity.kt", "Версия 5.", "Версия 6.")
+
+# v7: новый дизайн
+shutil.copytree(os.path.join(os.path.dirname(os.path.abspath(__file__)), "overlay", "res"), "app/src/main/res", dirs_exist_ok=True)
+sub(j + "MainActivity.kt", "Версия 6.", "Версия 7.")

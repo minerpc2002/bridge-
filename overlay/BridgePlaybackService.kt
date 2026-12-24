@@ -34,6 +34,7 @@ class BridgePlaybackService : MediaBrowserService() {
     private val handler = Handler(Looper.getMainLooper())
     private var silence: AudioTrack? = null
     private var shown = ""
+    private var artInfo = ""
     private var waiting = false
 
     private val update = Runnable { evaluate() }
@@ -166,14 +167,30 @@ class BridgePlaybackService : MediaBrowserService() {
         val art: Bitmap? = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
         val state = ps?.state ?: PlaybackState.STATE_PAUSED
-        val key = listOf(title, artist, art != null, state, ps?.position, ps?.lastPositionUpdateTime,
+        val artUrl = listOf(
+            MediaMetadata.METADATA_KEY_ALBUM_ART_URI,
+            MediaMetadata.METADATA_KEY_ART_URI,
+            MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI
+        ).mapNotNull { md?.getString(it) }.firstOrNull { it.startsWith("https://") }
+        val key = listOf(title, artist, art != null, artUrl, state, ps?.position, ps?.lastPositionUpdateTime,
             md?.getLong(MediaMetadata.METADATA_KEY_DURATION)).joinToString("|")
         playSilence(state == PlaybackState.STATE_PLAYING)
         if (key == shown) return
         if (!shown.contains("|$state|")) EventLog.add(this, "состояние плеера: $state")
         shown = key
 
-        if (md != null) session.setMetadata(md)
+        if (md != null) {
+            val out = MediaMetadata.Builder(md)
+            if (artUrl != null) out.putString("com.spotify.music.extra.ART_HTTPS_URI", artUrl)
+            if (art != null) out.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
+            session.setMetadata(out.build())
+            val info = "обложка от плеера: картинка " + (if (art != null) "есть" else "нет") +
+                ", ссылка " + (if (artUrl != null) "есть" else "нет")
+            if (info != artInfo) {
+                artInfo = info
+                EventLog.add(this, info)
+            }
+        }
         val controls = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
             PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
             PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO or

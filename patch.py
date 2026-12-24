@@ -113,3 +113,40 @@ sub(j + "MainActivity.kt", "Версия 5.", "Версия 6.")
 # v7: новый дизайн
 shutil.copytree(os.path.join(os.path.dirname(os.path.abspath(__file__)), "overlay", "res"), "app/src/main/res", dirs_exist_ok=True)
 sub(j + "MainActivity.kt", "Версия 6.", "Версия 7.")
+
+# v8: переход в плеер и исправления стабильности
+here = os.path.dirname(os.path.abspath(__file__))
+for name in ("OpenPlayerActivity.kt", "BootReceiver.kt"):
+    shutil.copy(os.path.join(here, "overlay", name), j + name)
+sub("app/src/main/AndroidManifest.xml", '        <activity\n            android:name=".MainActivity"', '''        <activity
+            android:name=".OpenPlayerActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.INFO" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".MainActivity"''')
+sub(j + "Prefs.kt", "    var extraPackages: Set<String>", '''    var lastSource: String?
+        get() = sp.getString("last_source", null)
+        set(value) { sp.edit().putString("last_source", value).apply() }
+
+    var extraPackages: Set<String>''')
+sub(j + "SessionListenerService.kt", "        super.onListenerDisconnected()\n", "        super.onListenerDisconnected()\n        requestRebind(ComponentName(this, SessionListenerService::class.java))\n")
+sub(j + "MainActivity.kt", "        super.onCreate(savedInstanceState)\n", '''        super.onCreate(savedInstanceState)
+        // Запасной путь: если островок открыл главный экран, уходим в плеер
+        val caller = referrer?.host
+        if (savedInstanceState == null && caller != null &&
+            (caller.startsWith("com.vivo.") || caller == "com.android.systemui")) {
+            Prefs(this).lastSource?.let { packageManager.getLaunchIntentForPackage(it) }?.let {
+                EventLog.add(this, "переход в плеер из " + caller)
+                startActivity(it)
+                finish()
+            }
+        }
+''')
+sub(j + "MainActivity.kt", "Версия 7.", "Версия 8.")

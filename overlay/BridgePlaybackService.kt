@@ -38,15 +38,16 @@ class BridgePlaybackService : MediaBrowserService() {
     private val handler = Handler(Looper.getMainLooper())
     private var silence: AudioTrack? = null
     private var shown = ""
-    private var artInfo = ""
     private val covers = HashMap<String, String>()
     private var waiting = false
+    private var dead = false
+    private var current: Notification? = null
 
     private val update = Runnable { evaluate() }
     private val poll = object : Runnable {
         override fun run() {
             evaluate()
-            handler.postDelayed(this, 3000)
+            handler.postDelayed(this, if (source != null) 3000L else 10000L)
         }
     }
     private val release = Runnable {
@@ -54,6 +55,7 @@ class BridgePlaybackService : MediaBrowserService() {
         source = null
         shown = ""
         session.isActive = false
+        playSilence(false)
         foreground(idle("Нет активной музыки"))
         EventLog.add(this, "мост снял сессию: 5 секунд нет музыки")
     }
@@ -78,13 +80,14 @@ class BridgePlaybackService : MediaBrowserService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        foreground(idle("Мост работает"))
-        shown = ""
+        // Не подменяем карточку трека: от этого островок мигал и закрывался
+        foreground(current ?: idle("Мост работает"))
         handler.post(update)
         return START_STICKY
     }
 
     override fun onDestroy() {
+        dead = true
         EventLog.add(this, "служба остановлена")
         handler.removeCallbacksAndMessages(null)
         watched.values.forEach { it.first.unregisterCallback(it.second) }
@@ -106,6 +109,12 @@ class BridgePlaybackService : MediaBrowserService() {
     }
 
     private fun evaluate() {
+        if (dead) return
+        if (!prefs.enabled && source != null) {
+            handler.removeCallbacks(release)
+            playSilence(false)
+            release.run()
+        }
         val all: List<MediaController> = if (!prefs.enabled) emptyList() else try {
             val mgr = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
             mgr.getActiveSessions(ComponentName(this, SessionListenerService::class.java))
@@ -140,6 +149,7 @@ class BridgePlaybackService : MediaBrowserService() {
             shown = ""
         }
         source = best
+        prefs.lastSource = best.packageName
         publish(best)
     }
 
@@ -193,12 +203,6 @@ class BridgePlaybackService : MediaBrowserService() {
             if (artUrl != null) out.putString("com.spotify.music.extra.ART_HTTPS_URI", artUrl)
             if (art != null) out.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
             session.setMetadata(out.build())
-            val info = "обложка от плеера: картинка " + (if (art != null) "есть" else "нет") +
-                ", ссылка " + (if (artUrl != null) "есть" else "нет")
-            if (info != artInfo) {
-                artInfo = info
-                EventLog.add(this, info)
-            }
         }
         val controls = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
             PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
@@ -212,7 +216,7 @@ class BridgePlaybackService : MediaBrowserService() {
         }
         // Активируем только после того, как данные уже заполнены
         session.isActive = true
-        foreground(media(title, artist, art))
+        foreground(media(title, artist, art, src.packageName))
     }
 
     /** Ссылка на обложку из каталога Apple. Пустая строка: ищем или не нашли. */
@@ -220,6 +224,7 @@ class BridgePlaybackService : MediaBrowserService() {
         if (artist.isNullOrBlank() || title.isNullOrBlank()) return null
         val id = "$artist|$title"
         covers[id]?.let { return it.ifEmpty { null } }
+        if (covers.size > 100) covers.clear()
         covers[id] = ""
         Thread {
             var found: String? = null
@@ -295,6 +300,7 @@ class BridgePlaybackService : MediaBrowserService() {
     }
 
     private fun foreground(n: Notification) {
+        current = n
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
@@ -322,8 +328,14 @@ class BridgePlaybackService : MediaBrowserService() {
 
     private fun idle(text: String): Notification = base(getString(R.string.app_name), text).build()
 
-    private fun media(title: String, artist: String, art: Bitmap?): Notification =
+    private fun media(title: String, artist: String, art: Bitmap?, player: String): Notification =
         base(title, artist)
+            .apply {
+                packageManager.getLaunchIntentForPackage(player)?.let {
+                    setContentIntent(PendingIntent.getActivity(this@BridgePlaybackService, 2, it,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+                }
+            }
             .setLargeIcon(art)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setStyle(MediaStyle().setMediaSession(MediaSessionCompat.Token.fromToken(session.sessionToken)))
@@ -338,9 +350,13 @@ class BridgePlaybackService : MediaBrowserService() {
         private var instance: BridgePlaybackService? = null
 
         fun start(context: Context, action: String = ACTION_REFRESH) {
-            context.startForegroundService(
-                Intent(context, BridgePlaybackService::class.java).setAction(action)
-            )
+            try {
+                context.startForegroundService(
+                    Intent(context, BridgePlaybackService::class.java).setAction(action)
+                )
+            } catch (e: IllegalStateException) {
+                EventLog.add(context, "система не дала запустить службу")
+            }
         }
 
         fun onSessionsUpdated(context: Context, controllers: List<MediaController>) {

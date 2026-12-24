@@ -18,6 +18,7 @@ object Osiris {
     @Volatile var listenerConnected = false
 
     private var top: String? = null
+    private var seen: String? = null
     private var lastQuery = 0L
     private var lastRebind = 0L
 
@@ -53,6 +54,10 @@ object Osiris {
             if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) top = event.packageName
         }
         lastQuery = now
+        if (top != seen) {
+            seen = top
+            EventLog.add(c, "Osiris: на экране " + (top ?: "неизвестно"))
+        }
         return top == player
     }
 

@@ -167,3 +167,4 @@ sub(j + "MainActivity.kt", "        binding.btnSources.setOnClickListener", ''' 
         }
         binding.btnSources.setOnClickListener''')
 sub(j + "MainActivity.kt", '        binding.statusHint.text = "Версия 8.', '        binding.osirisReport.text = Osiris.report(this)\n        binding.statusHint.text = "Версия 9.')
+sub(j + "MainActivity.kt", "Версия 9.", "Версия 10.")

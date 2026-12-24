@@ -209,10 +209,13 @@ class BridgePlaybackService : MediaBrowserService() {
             )
         val key = listOf(title, artist, art != null, artUrl, state, ps?.position, ps?.lastPositionUpdateTime,
             md?.getLong(MediaMetadata.METADATA_KEY_DURATION)).joinToString("|")
-        playSilence(state == PlaybackState.STATE_PLAYING)
         if (Osiris.isOnScreen(this, src.packageName)) {
             if (!hidden) {
                 hidden = true
+                // Мягкого отключения островку мало: гасим звук, состояние и данные трека
+                playSilence(false)
+                session.setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_NONE, 0L, 0f).build())
+                session.setMetadata(null)
                 session.isActive = false
                 foreground(idle("Плеер открыт, островок свёрнут"))
                 EventLog.add(this, "островок свёрнут: плеер на экране")
@@ -224,6 +227,7 @@ class BridgePlaybackService : MediaBrowserService() {
             shown = ""
             EventLog.add(this, "островок возвращён")
         }
+        playSilence(state == PlaybackState.STATE_PLAYING)
         if (key == shown) return
         if (!shown.contains("|$state|")) EventLog.add(this, "состояние плеера: $state")
         shown = key

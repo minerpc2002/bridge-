@@ -107,3 +107,5 @@ shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "overlay", 
 sub(j + "MainActivity.kt", "Версия 2.", "Версия 3.")
 sub(j + "MainActivity.kt", "Версия 3.", "Версия 4 (Spotify).")
 sub(j + "MainActivity.kt", "Версия 4 (Spotify).", "Версия 5.")
+sub("app/src/main/AndroidManifest.xml", '    <uses-permission android:name="android.permission.WAKE_LOCK" />', '    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.INTERNET" />')
+sub(j + "MainActivity.kt", "Версия 5.", "Версия 6.")

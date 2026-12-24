@@ -24,6 +24,10 @@ import android.service.media.MediaBrowserService
 import android.support.v4.media.session.MediaSessionCompat
 import androidx.core.app.NotificationCompat
 import androidx.media.app.NotificationCompat.MediaStyle
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 
 class BridgePlaybackService : MediaBrowserService() {
 
@@ -35,6 +39,7 @@ class BridgePlaybackService : MediaBrowserService() {
     private var silence: AudioTrack? = null
     private var shown = ""
     private var artInfo = ""
+    private val covers = HashMap<String, String>()
     private var waiting = false
 
     private val update = Runnable { evaluate() }
@@ -172,6 +177,10 @@ class BridgePlaybackService : MediaBrowserService() {
             MediaMetadata.METADATA_KEY_ART_URI,
             MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI
         ).mapNotNull { md?.getString(it) }.firstOrNull { it.startsWith("https://") }
+            ?: findCover(
+                md?.getString(MediaMetadata.METADATA_KEY_ARTIST),
+                md?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            )
         val key = listOf(title, artist, art != null, artUrl, state, ps?.position, ps?.lastPositionUpdateTime,
             md?.getLong(MediaMetadata.METADATA_KEY_DURATION)).joinToString("|")
         playSilence(state == PlaybackState.STATE_PLAYING)
@@ -204,6 +213,49 @@ class BridgePlaybackService : MediaBrowserService() {
         // Активируем только после того, как данные уже заполнены
         session.isActive = true
         foreground(media(title, artist, art))
+    }
+
+    /** Ссылка на обложку из каталога Apple. Пустая строка: ищем или не нашли. */
+    private fun findCover(artist: String?, title: String?): String? {
+        if (artist.isNullOrBlank() || title.isNullOrBlank()) return null
+        val id = "$artist|$title"
+        covers[id]?.let { return it.ifEmpty { null } }
+        covers[id] = ""
+        Thread {
+            var found: String? = null
+            var failed = false
+            try {
+                val term = URLEncoder.encode("$artist $title", "UTF-8")
+                val link = URL("https://itunes.apple.com/search?entity=song&limit=10&country=RU&term=$term")
+                val conn = link.openConnection() as HttpURLConnection
+                conn.connectTimeout = 5000
+                conn.readTimeout = 5000
+                val items = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                    .getJSONArray("results")
+                val wanted = artist.lowercase().split(",", "&", " feat", " ft.")[0].trim()
+                for (i in 0 until items.length()) {
+                    val item = items.getJSONObject(i)
+                    if (item.optString("artistName").lowercase().contains(wanted)) {
+                        found = item.optString("artworkUrl100").replace("100x100bb", "600x600bb")
+                        break
+                    }
+                }
+            } catch (e: Exception) {
+                failed = true
+                handler.post { EventLog.add(this, "поиск обложки не удался: " + e.javaClass.simpleName) }
+            }
+            handler.post {
+                if (failed) {
+                    handler.postDelayed({ covers.remove(id) }, 15000)
+                } else {
+                    covers[id] = found ?: ""
+                    EventLog.add(this, if (found.isNullOrEmpty()) "обложка в каталоге не найдена" else "обложка найдена")
+                    shown = ""
+                    evaluate()
+                }
+            }
+        }.start()
+        return null
     }
 
     /** Беззвучная дорожка без захвата аудиофокуса: система видит, что мост «играет». */

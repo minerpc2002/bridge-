@@ -26,8 +26,15 @@ jobs:
           gradle-version: '8.9'
       - uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: debug-keystore-v1
+          path: ~/ks
+          key: debug-keystore-v2
+      - run: |
+          if [ ! -f ~/ks/debug.keystore ]; then
+            mkdir -p ~/ks
+            keytool -genkeypair -keystore ~/ks/debug.keystore -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Origin Bridge Debug"
+          fi
+          keytool -list -keystore ~/ks/debug.keystore -storepass android
       - run: python3 ../self/patch.py
         working-directory: src
       - run: gradle assembleSpotifyDebug

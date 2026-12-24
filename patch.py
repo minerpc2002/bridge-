@@ -168,3 +168,7 @@ sub(j + "MainActivity.kt", "        binding.btnSources.setOnClickListener", ''' 
         binding.btnSources.setOnClickListener''')
 sub(j + "MainActivity.kt", '        binding.statusHint.text = "Версия 8.', '        binding.osirisReport.text = Osiris.report(this)\n        binding.statusHint.text = "Версия 9.')
 sub(j + "MainActivity.kt", "Версия 9.", "Версия 10.")
+
+# Постоянный ключ подписи, чтобы обновления ставились поверх
+with open("app/build.gradle.kts", "a") as f:
+    f.write('\nandroid { signingConfigs { getByName("debug") { storeFile = file(System.getenv("HOME") + "/ks/debug.keystore") } } }\n')

@@ -30,3 +30,73 @@ sub("app/build.gradle.kts", '        create("debugId") {', '''        create("sp
             resValue("string", "app_name", "Origin Bridge S")
         }
         create("debugId") {''')
+
+# v2: задержка перед снятием островка и журнал событий
+j = "app/src/main/java/dev/originbridge/"
+pathlib.Path(j + "EventLog.kt").write_text('''package dev.originbridge
+
+import android.content.Context
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+object EventLog {
+    private fun sp(c: Context) = c.getSharedPreferences("log", Context.MODE_PRIVATE)
+    fun read(c: Context): String = sp(c).getString("lines", "") ?: ""
+    fun add(c: Context, text: String) {
+        val line = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date()) + " " + text
+        val all = (listOf(line) + read(c).lines()).filter { it.isNotEmpty() }.take(25)
+        sp(c).edit().putString("lines", all.joinToString("\\n")).commit()
+    }
+}
+''')
+sub(j + "OriginBridgeApp.kt", "        super.onCreate()\n", """        super.onCreate()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            EventLog.add(this, "СБОЙ: " + error.toString().take(300))
+            previous?.uncaughtException(thread, error)
+        }
+""")
+sub(k, "    private var sourceCb: MediaController.Callback? = null\n", """    private var sourceCb: MediaController.Callback? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var lastState: Int? = null
+    private val release = Runnable {
+        EventLog.add(this, "островок снят: 5 секунд нет музыки")
+        detachSource()
+        session?.isActive = false
+        startInForeground(idleNotification("Нет активной музыки"))
+    }
+""")
+sub(k, "import android.os.Bundle\n", "import android.os.Bundle\nimport android.os.Handler\nimport android.os.Looper\n")
+sub(k, "        prefs = Prefs(this)\n", '        prefs = Prefs(this)\n        EventLog.add(this, "служба запущена")\n')
+sub(k, "    override fun onDestroy() {\n", '    override fun onDestroy() {\n        EventLog.add(this, "служба остановлена")\n        handler.removeCallbacks(release)\n')
+sub(k, "            pkg != self &&\n", '            pkg != self && !pkg.startsWith("com.vivo.") &&\n')
+sub(k, """        if (best == null) {
+            detachSource()
+            session?.isActive = false
+            startInForeground(idleNotification("Нет активной музыки"))
+            return
+        }
+""", """        handler.removeCallbacks(release)
+        if (best == null) {
+            EventLog.add(this, "источник пропал, сессии: " + controllers.joinToString { it.packageName })
+            handler.postDelayed(release, 5000)
+            return
+        }
+""")
+sub(k, '        Log.i(TAG, "Bridging ${best.packageName}")\n', '        EventLog.add(this, "подключён " + best.packageName)\n')
+sub(k, "        val ps = src.playbackState\n", """        val ps = src.playbackState
+        if (ps?.state != lastState) {
+            lastState = ps?.state
+            EventLog.add(this, "состояние плеера: " + lastState)
+        }
+""")
+sub(k, '        if (clientPackageName == packageName || clientPackageName.startsWith("com.vivo.")) BrowserRoot("root", null) else null\n', """        if (clientPackageName == packageName || clientPackageName.startsWith("com.vivo.")) {
+            EventLog.add(this, "подключился " + clientPackageName)
+            BrowserRoot("root", null)
+        } else null
+""")
+sub(j + "Prefs.kt", 'sp.getBoolean("accept_any", true)', 'sp.getBoolean("accept_any", false)')
+m = pathlib.Path(j + "MainActivity.kt"); s = m.read_text()
+a = s.index("        binding.statusHint.text = buildString {"); b = s.index("        binding.btnListener.text = if (listenerOn)")
+m.write_text(s[:a] + '        binding.statusHint.text = "Версия 2. Журнал:\\n" + EventLog.read(this)\n' + s[b:])

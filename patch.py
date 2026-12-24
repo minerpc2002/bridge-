@@ -105,3 +105,4 @@ m.write_text(s[:a] + '        binding.statusHint.text = "Версия 2. Жур�
 import shutil, os
 shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "overlay", "BridgePlaybackService.kt"), k)
 sub(j + "MainActivity.kt", "Версия 2.", "Версия 3.")
+sub(j + "MainActivity.kt", "Версия 3.", "Версия 4 (Spotify).")
